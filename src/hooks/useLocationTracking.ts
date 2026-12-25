@@ -1,60 +1,68 @@
-// Letak file: src/hooks/useLocationTracking.ts
-
 import { useEffect, useState } from 'react';
 import * as Location from 'expo-location';
-// Memanggil fungsi dari file store yang dikerjakan Anggota 1 (Muflih)
 import { useDisasterStore } from '../store/useDisasterStore';
 
-export const useLocationTracking = () => {
+export function useLocationTracking() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const setCurrentLocation = useDisasterStore((state) => state.setCurrentLocation);
+  const [isLoading, setIsLoading] = useState(true);
+  const setCurrentLocation = useDisasterStore((s) => s.setCurrentLocation);
 
   useEffect(() => {
+    let isMounted = true;
     let subscription: Location.LocationSubscription | null = null;
 
-    const startTracking = async () => {
-      // 1. Meminta izin akses GPS ke pengguna
-      let { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        setErrorMsg('Izin akses lokasi ditolak. Harap izinkan melalui pengaturan.');
-        return;
-      }
-
-      // 2. Mengambil titik lokasi pertama kali
-      let location = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
-      
-      setCurrentLocation({
-        latitude: location.coords.latitude,
-        longitude: location.coords.longitude,
-      });
-
-      // 3. Memantau pergerakan perangkat (real-time tracking di Expo Go)
-      subscription = await Location.watchPositionAsync(
-        {
-          accuracy: Location.Accuracy.Balanced,
-          timeInterval: 5000, // Update tiap 5 detik
-          distanceInterval: 10, // Atau update tiap perpindahan 10 meter
-        },
-        (newLocation) => {
-          setCurrentLocation({
-            latitude: newLocation.coords.latitude,
-            longitude: newLocation.coords.longitude,
-          });
+    async function start() {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== 'granted') {
+          if (isMounted) {
+            setErrorMsg('Izin lokasi belum diberikan.');
+            setIsLoading(false);
+          }
+          return;
         }
-      );
-    };
 
-    startTracking();
+        const initial = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
 
-    // 4. Membersihkan pelacakan saat aplikasi ditutup agar baterai tidak boros
-    return () => {
-      if (subscription) {
-        subscription.remove();
+        if (isMounted) {
+          setCurrentLocation({
+            latitude: initial.coords.latitude,
+            longitude: initial.coords.longitude,
+          });
+          setIsLoading(false);
+        }
+
+        subscription = await Location.watchPositionAsync(
+          {
+            accuracy: Location.Accuracy.Balanced,
+            timeInterval: 5000,
+            distanceInterval: 10,
+          },
+          (pos) => {
+            if (!isMounted) return;
+            setCurrentLocation({
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude,
+            });
+          }
+        );
+      } catch {
+        if (isMounted) {
+          setErrorMsg('Gagal membaca lokasi GPS.');
+          setIsLoading(false);
+        }
       }
-    };
-  }, []);
+    }
 
-  return { errorMsg };
-};
+    start();
+
+    return () => {
+      isMounted = false;
+      subscription?.remove();
+    };
+  }, [setCurrentLocation]);
+
+  return { errorMsg, isLoading };
+}

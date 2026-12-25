@@ -1,20 +1,27 @@
-
 import { Coordinates } from '../types/disaster';
 
-export const calculateHaversineDistance = (coord1: Coordinates, coord2: Coordinates): number => {
-  const toRad = (value: number) => (value * Math.PI) / 180;
-  const R = 6371; 
+const EARTH_RADIUS_KM = 6371;
 
-  const dLat = toRad(coord2.latitude - coord1.latitude);
-  const dLon = toRad(coord2.longitude - coord1.longitude);
+const toRad = (deg: number) => (deg * Math.PI) / 180;
 
-  const lat1 = toRad(coord1.latitude);
-  const lat2 = toRad(coord2.latitude);
+export function calculateHaversineDistanceKm(
+  from: Coordinates,
+  to: Coordinates
+): number {
+  const dLat = toRad(to.latitude - from.latitude);
+  const dLon = toRad(to.longitude - from.longitude);
 
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.sin(dLon / 2) * Math.sin(dLon / 2) * Math.cos(lat1) * Math.cos(lat2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const lat1 = toRad(from.latitude);
+  const lat2 = toRad(to.latitude);
 
-  return R * c; 
-};
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+
+  return 2 * EARTH_RADIUS_KM * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+export function formatDistance(km: number): string {
+  if (km < 1) return `${Math.round(km * 1000)} m`;
+  return `${km.toFixed(1)} km`;
+}

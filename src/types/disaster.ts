@@ -3,11 +3,13 @@ export interface Coordinates {
   longitude: number;
 }
 
+export type ReportCategory = 'jalan_rusak' | 'banjir' | 'longsor' | 'fasum';
+
 export interface InfrastructureReport {
   id: string;
   title: string;
   description: string;
   location: Coordinates;
-  category: 'jalan_rusak' | 'banjir' | 'longsor' | 'fasum';
+  category: ReportCategory;
   timestamp: number;
 }
