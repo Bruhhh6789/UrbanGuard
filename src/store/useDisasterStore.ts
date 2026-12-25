@@ -21,11 +21,16 @@ const INITIAL_REPORTS: InfrastructureReport[] = [
 ];
 
 interface DisasterState {
+  // === P9: Lokasi & Daftar Laporan ===
   currentLocation: Coordinates | null;
   reports: InfrastructureReport[];
+
+  // === P10: Izin & Status Hidrasi Cache ===
   permissionStatus: PermissionStatusKind;
   permissionMessage: string | null;
   isHydrated: boolean;
+
+  // === P11: Filter Reaktif & Fallback Offline ===
   isSyncing: boolean;
   searchQuery: string;
   selectedCategory: CategoryFilter;
@@ -33,6 +38,10 @@ interface DisasterState {
   isOfflineMode: boolean;
   syncNotice: string | null;
 
+  // === P12: Seleksi Laporan untuk Sinkronisasi Peta & Panel ===
+  selectedReportId: string | null;
+
+  // Actions
   setCurrentLocation: (location: Coordinates | null) => void;
   setPermissionState: (
     status: PermissionStatusKind,
@@ -48,20 +57,29 @@ interface DisasterState {
   syncReports: (
     fetchRemote?: () => Promise<InfrastructureReport[]>
   ) => Promise<void>;
+  setSelectedReportId: (id: string | null) => void;
 }
 
 export const useDisasterStore = create<DisasterState>((set, get) => ({
+  // Initial State P9
   currentLocation: null,
   reports: INITIAL_REPORTS,
+
+  // Initial State P10
   permissionStatus: 'idle',
   permissionMessage: null,
   isHydrated: false,
+
+  // Initial State P11
   isSyncing: false,
   searchQuery: '',
   selectedCategory: 'all',
   maxDistanceKm: null,
   isOfflineMode: false,
   syncNotice: null,
+
+  // Initial State P12
+  selectedReportId: null,
 
   setCurrentLocation: (currentLocation) => set({ currentLocation }),
 
@@ -105,6 +123,7 @@ export const useDisasterStore = create<DisasterState>((set, get) => ({
     } finally {
       set({
         reports: INITIAL_REPORTS,
+        selectedReportId: null,
         syncNotice: 'Cache lokal direset ke data awal.',
       });
     }
@@ -136,4 +155,6 @@ export const useDisasterStore = create<DisasterState>((set, get) => ({
       set({ isSyncing: false });
     }
   },
+
+  setSelectedReportId: (selectedReportId) => set({ selectedReportId }),
 }));
