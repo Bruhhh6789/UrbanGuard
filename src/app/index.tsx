@@ -1,12 +1,19 @@
-import React from 'react';
-import { SafeAreaView, StyleSheet } from 'react-native';
+import React, { useEffect } from 'react';
+import { StyleSheet, View } from 'react-native';
 import MapScreen from '../screens/MapScreen';
+import { useDisasterStore } from '../store/useDisasterStore';
 
 export default function IndexScreen() {
+  const hydrateReports = useDisasterStore((s) => s.hydrateReports);
+
+  useEffect(() => {
+    hydrateReports();
+  }, [hydrateReports]);
+
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       <MapScreen />
-    </SafeAreaView>
+    </View>
   );
 }
 
