@@ -6,6 +6,8 @@ import {
   loadReportsFromLocal,
   saveReportsToLocal,
 } from '../services/reportStorage';
+import { CategoryFilter } from '../services/reportFilterPipeline';
+import { syncReportsWithFallback } from '../services/reportSyncFallback';
 
 const INITIAL_REPORTS: InfrastructureReport[] = [
   {
@@ -24,6 +26,13 @@ interface DisasterState {
   permissionStatus: PermissionStatusKind;
   permissionMessage: string | null;
   isHydrated: boolean;
+  isSyncing: boolean;
+  searchQuery: string;
+  selectedCategory: CategoryFilter;
+  maxDistanceKm: number | null;
+  isOfflineMode: boolean;
+  syncNotice: string | null;
+
   setCurrentLocation: (location: Coordinates | null) => void;
   setPermissionState: (
     status: PermissionStatusKind,
@@ -32,6 +41,13 @@ interface DisasterState {
   hydrateReports: () => Promise<void>;
   addReport: (report: InfrastructureReport) => Promise<void>;
   resetLocalReports: () => Promise<void>;
+  setSearchQuery: (query: string) => void;
+  setSelectedCategory: (category: CategoryFilter) => void;
+  setMaxDistanceKm: (km: number | null) => void;
+  clearFilters: () => void;
+  syncReports: (
+    fetchRemote?: () => Promise<InfrastructureReport[]>
+  ) => Promise<void>;
 }
 
 export const useDisasterStore = create<DisasterState>((set, get) => ({
@@ -40,8 +56,14 @@ export const useDisasterStore = create<DisasterState>((set, get) => ({
   permissionStatus: 'idle',
   permissionMessage: null,
   isHydrated: false,
+  isSyncing: false,
+  searchQuery: '',
+  selectedCategory: 'all',
+  maxDistanceKm: null,
+  isOfflineMode: false,
+  syncNotice: null,
 
-  setCurrentLocation: (location) => set({ currentLocation: location }),
+  setCurrentLocation: (currentLocation) => set({ currentLocation }),
 
   setPermissionState: (permissionStatus, permissionMessage) =>
     set({ permissionStatus, permissionMessage }),
@@ -53,10 +75,15 @@ export const useDisasterStore = create<DisasterState>((set, get) => ({
         set({ reports: saved, isHydrated: true });
         return;
       }
+
       await saveReportsToLocal(get().reports);
       set({ isHydrated: true });
     } catch {
-      set({ isHydrated: true });
+      set({
+        isHydrated: true,
+        isOfflineMode: true,
+        syncNotice: 'Gagal memuat cache lokal; memakai data awal di memori.',
+      });
     }
   },
 
@@ -66,7 +93,9 @@ export const useDisasterStore = create<DisasterState>((set, get) => ({
     try {
       await saveReportsToLocal(nextReports);
     } catch {
-      // Biarkan state memori tetap jalan bila tulis disk gagal
+      set({
+        syncNotice: 'Laporan tersimpan di memori, tetapi gagal ditulis ke disk.',
+      });
     }
   },
 
@@ -74,7 +103,37 @@ export const useDisasterStore = create<DisasterState>((set, get) => ({
     try {
       await clearLocalReports();
     } finally {
-      set({ reports: INITIAL_REPORTS });
+      set({
+        reports: INITIAL_REPORTS,
+        syncNotice: 'Cache lokal direset ke data awal.',
+      });
+    }
+  },
+
+  setSearchQuery: (searchQuery) => set({ searchQuery }),
+
+  setSelectedCategory: (selectedCategory) => set({ selectedCategory }),
+
+  setMaxDistanceKm: (maxDistanceKm) => set({ maxDistanceKm }),
+
+  clearFilters: () =>
+    set({
+      searchQuery: '',
+      selectedCategory: 'all',
+      maxDistanceKm: null,
+    }),
+
+  syncReports: async (fetchRemote) => {
+    set({ isSyncing: true });
+    try {
+      const result = await syncReportsWithFallback(fetchRemote);
+      set({
+        reports: result.reports.length > 0 ? result.reports : get().reports,
+        isOfflineMode: result.isOfflineFallback,
+        syncNotice: result.message,
+      });
+    } finally {
+      set({ isSyncing: false });
     }
   },
 }));
