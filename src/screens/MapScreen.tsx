@@ -1,105 +1,113 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { StyleSheet, View, Text } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { StyleSheet, View } from 'react-native';
 import MapView, { Marker, Region } from 'react-native-maps';
-import { useDisasterStore } from '../store/useDisasterStore';
+import PermissionBanner from '../components/PermissionBanner';
+import MapFilterBar from '../components/MapFilterBar';
+import ReportBottomSheet from '../components/ReportBottomSheet';
+import { useFilteredReports } from '../hooks/useFilteredReports';
 import { useLocationTracking } from '../hooks/useLocationTracking';
-import {
-  calculateHaversineDistanceKm,
-  formatDistance,
-} from '../utils/haversine';
+import { useDisasterStore } from '../store/useDisasterStore';
+import { InfrastructureReport } from '../types/disaster';
+import { requestForegroundLocationPermission } from '../utils/locationPermissions';
 
-const FALLBACK_REGION: Region = {
+const DEFAULT_REGION: Region = {
   latitude: -7.9215,
   longitude: 112.5982,
-  latitudeDelta: 0.02,
-  longitudeDelta: 0.02,
+  latitudeDelta: 0.05,
+  longitudeDelta: 0.05,
 };
 
 export default function MapScreen() {
   const mapRef = useRef<MapView | null>(null);
-  const { errorMsg, isLoading } = useLocationTracking();
+
   const currentLocation = useDisasterStore((s) => s.currentLocation);
-  const reports = useDisasterStore((s) => s.reports);
+  const permissionStatus = useDisasterStore((s) => s.permissionStatus);
+  const permissionMessage = useDisasterStore((s) => s.permissionMessage);
+  const selectedReportId = useDisasterStore((s) => s.selectedReportId);
+  const isSyncing = useDisasterStore((s) => s.isSyncing);
+  const setSelectedReportId = useDisasterStore((s) => s.setSelectedReportId);
+  const setPermissionState = useDisasterStore((s) => s.setPermissionState);
+  const syncReports = useDisasterStore((s) => s.syncReports);
+
+  const filteredReports = useFilteredReports();
+  useLocationTracking();
 
   useEffect(() => {
-    if (!currentLocation || !mapRef.current) return;
-    mapRef.current.animateToRegion(
+    syncReports();
+  }, [syncReports]);
+
+  const handleRetryPermission = async () => {
+  const res = await requestForegroundLocationPermission();
+  setPermissionState(res.status, res.message);
+  };
+
+  const focusReport = (report: InfrastructureReport) => {
+    setSelectedReportId(report.id);
+    mapRef.current?.animateToRegion(
       {
-        latitude: currentLocation.latitude,
-        longitude: currentLocation.longitude,
+        latitude: report.location.latitude,
+        longitude: report.location.longitude,
         latitudeDelta: 0.015,
         longitudeDelta: 0.015,
       },
-      600
+      450
     );
-  }, [currentLocation]);
+  };
 
-  const markersWithDistance = useMemo(() => {
-    return reports.map((report) => {
-      const distanceLabel = currentLocation
-        ? formatDistance(
-            calculateHaversineDistanceKm(currentLocation, report.location)
-          )
-        : 'Jarak belum tersedia';
-
-      return { report, distanceLabel };
-    });
-  }, [reports, currentLocation]);
-
-  if (errorMsg) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.error}>{errorMsg}</Text>
-      </View>
-    );
-  }
+  const initialRegion: Region = currentLocation
+    ? {
+        latitude: currentLocation.latitude,
+        longitude: currentLocation.longitude,
+        latitudeDelta: 0.04,
+        longitudeDelta: 0.04,
+      }
+    : DEFAULT_REGION;
 
   return (
     <View style={styles.container}>
       <MapView
         ref={mapRef}
         style={styles.map}
-        initialRegion={FALLBACK_REGION}
-        showsUserLocation
-        showsMyLocationButton
+        initialRegion={initialRegion}
+        showsUserLocation={permissionStatus === 'granted'}
       >
-        {markersWithDistance.map(({ report, distanceLabel }) => (
+        {filteredReports.map((report) => (
           <Marker
             key={report.id}
-            coordinate={report.location}
+            coordinate={{
+              latitude: report.location.latitude,
+              longitude: report.location.longitude,
+            }}
             title={report.title}
-            description={`${distanceLabel} • ${report.description}`}
+            description={report.description}
+            onPress={() => focusReport(report)}
           />
         ))}
       </MapView>
 
-      {isLoading && (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>Mencari sinyal GPS...</Text>
-        </View>
-      )}
+      <PermissionBanner
+        status={permissionStatus}
+        message={permissionMessage}
+        onRetryRequest={handleRetryPermission}
+      />
+
+      <MapFilterBar />
+
+      <ReportBottomSheet
+        reports={filteredReports}
+        currentLocation={currentLocation}
+        selectedReportId={selectedReportId}
+        onSelectReport={focusReport}
+        onSimulateOffline={() =>
+          syncReports(() => Promise.reject(new Error('Simulated offline')))
+        }
+        isSyncing={isSyncing}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, position: 'relative' },
   map: { flex: 1 },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  error: { color: '#b91c1c', textAlign: 'center' },
-  badge: {
-    position: 'absolute',
-    top: 16,
-    alignSelf: 'center',
-    backgroundColor: 'rgba(17, 24, 39, 0.85)',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-  },
-  badgeText: { color: '#fff', fontSize: 12 },
 });
